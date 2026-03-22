@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../models/models.dart';
-import 'database_service.dart';
+import 'hive_service.dart';
 
 class PosProvider extends ChangeNotifier {
   List<CartItem> _cart = [];
@@ -58,10 +58,11 @@ class PosProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<SaleTransaction?> processPayment(
-      {required PaymentMethod method,
-      required double amountPaid,
-      required AppUser cashier}) async {
+  Future<SaleTransaction?> processPayment({
+    required PaymentMethod method,
+    required double amountPaid,
+    required AppUser cashier,
+  }) async {
     if (_cart.isEmpty || amountPaid < total) return null;
     _isProcessing = true;
     notifyListeners();
@@ -70,30 +71,31 @@ class PosProvider extends ChangeNotifier {
       final txId = 'TXN-${now.millisecondsSinceEpoch}';
       final items = _cart
           .map((c) => TransactionItem(
-              productId: c.product.id,
-              productName: c.product.name,
-              quantity: c.quantity,
-              unitPrice: c.product.price,
-              discount: c.discount))
+                productId: c.product.id,
+                productName: c.product.name,
+                quantity: c.quantity,
+                unitPrice: c.product.price,
+                discount: c.discount,
+              ))
           .toList();
       final tx = SaleTransaction(
-          id: txId,
-          items: items,
-          subtotal: subtotal,
-          discount: totalDiscount,
-          tax: tax,
-          total: total,
-          amountPaid: amountPaid,
-          change: amountPaid - total,
-          paymentMethod: method,
-          cashierId: cashier.id,
-          cashierName: cashier.name,
-          createdAt: now);
-      final db = DatabaseService.instance;
-      await db.insertTransaction(tx);
+        id: txId,
+        items: items,
+        subtotal: subtotal,
+        discount: totalDiscount,
+        tax: tax,
+        total: total,
+        amountPaid: amountPaid,
+        change: amountPaid - total,
+        paymentMethod: method,
+        cashierId: cashier.id,
+        cashierName: cashier.name,
+        createdAt: now,
+      );
+      final svc = HiveService.instance;
+      await svc.insertTransaction(tx);
       for (final item in _cart) {
-        await db.updateStock(
-            item.product.id, item.product.stock - item.quantity);
+        await svc.updateStock(item.product.id, item.product.stock - item.quantity);
       }
       clearCart();
       return tx;

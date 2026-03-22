@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../models/models.dart';
-import 'database_service.dart';
+import 'hive_service.dart';
 
 class AuthProvider extends ChangeNotifier {
   AppUser? _currentUser;
@@ -31,12 +31,9 @@ class AuthProvider extends ChangeNotifier {
     try {
       final savedId = await _storage.read(key: 'logged_in_user_id');
       if (savedId != null) {
-        final users = await DatabaseService.instance.getUsers();
-        final matches = users.where((u) => u.id == savedId).toList();
-        if (matches.isNotEmpty &&
-            matches.first.isActive &&
-            !matches.first.isLocked) {
-          _currentUser = matches.first;
+        final user = HiveService.instance.getUserById(savedId);
+        if (user != null && user.isActive && !user.isLocked) {
+          _currentUser = user;
           notifyListeners();
         }
       }
@@ -48,8 +45,8 @@ class AuthProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      final db = DatabaseService.instance;
-      final user = await db.getUserByUsername(username.trim().toLowerCase());
+      final svc = HiveService.instance;
+      final user = svc.getUserByUsername(username.trim().toLowerCase());
       if (user == null) {
         _error = 'Invalid username or password';
         return _error;
@@ -59,18 +56,19 @@ class AuthProvider extends ChangeNotifier {
         return _error;
       }
       if (user.isLocked) {
-        final remaining = user.lockUntil!.difference(DateTime.now()).inMinutes;
+        final remaining =
+            user.lockUntil!.difference(DateTime.now()).inMinutes;
         _error = 'Account locked. Try again in $remaining minutes.';
         return _error;
       }
-      final expectedHash = db.hashPassword(password);
+      final expectedHash = svc.hashPassword(password);
       if (user.passwordHash != expectedHash) {
         user.failedAttempts += 1;
         if (user.failedAttempts >= maxAttempts) {
           user.lockUntil =
               DateTime.now().add(const Duration(minutes: lockDurationMinutes));
         }
-        await db.updateUser(user);
+        await svc.saveUser(user);
         final remaining = maxAttempts - user.failedAttempts;
         _error = remaining <= 0
             ? 'Too many failed attempts. Account locked for $lockDurationMinutes minutes.'
@@ -80,7 +78,7 @@ class AuthProvider extends ChangeNotifier {
       user.failedAttempts = 0;
       user.lockUntil = null;
       user.lastLogin = DateTime.now();
-      await db.updateUser(user);
+      await svc.saveUser(user);
       _currentUser = user;
       await _storage.write(key: 'logged_in_user_id', value: user.id);
       notifyListeners();
@@ -98,10 +96,9 @@ class AuthProvider extends ChangeNotifier {
     try {
       final savedId = await _storage.read(key: 'logged_in_user_id');
       if (savedId != null) {
-        final users = await DatabaseService.instance.getUsers();
-        final matches = users.where((u) => u.id == savedId).toList();
-        if (matches.isNotEmpty) {
-          _currentUser = matches.first;
+        final user = HiveService.instance.getUserById(savedId);
+        if (user != null) {
+          _currentUser = user;
           notifyListeners();
           return true;
         }
@@ -116,7 +113,8 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // User management methods for admins
+  // ─── User Management (admin only) ─────────────────────────────────────────
+
   Future<String?> createUser({
     required String name,
     required String email,
@@ -126,29 +124,22 @@ class AuthProvider extends ChangeNotifier {
     String? pin,
   }) async {
     if (!isAdmin) return 'Admin access required';
-
     try {
-      final db = DatabaseService.instance;
-
-      // Check if username already exists
-      final existingUser =
-          await db.getUserByUsername(username.trim().toLowerCase());
-      if (existingUser != null) {
+      final svc = HiveService.instance;
+      if (svc.getUserByUsername(username.trim().toLowerCase()) != null) {
         return 'Username already exists';
       }
-
       final newUser = AppUser(
         id: 'user-${DateTime.now().millisecondsSinceEpoch}',
         name: name.trim(),
         email: email.trim(),
         username: username.trim().toLowerCase(),
-        passwordHash: db.hashPassword(password),
+        passwordHash: svc.hashPassword(password),
         role: role,
         pin: pin,
         lastLogin: DateTime.now(),
       );
-
-      await db.insertUser(newUser);
+      await svc.insertUser(newUser);
       return null;
     } catch (e) {
       return 'Error creating user: $e';
@@ -163,17 +154,14 @@ class AuthProvider extends ChangeNotifier {
     String? pin,
   }) async {
     if (!isAdmin) return 'Admin access required';
-
     try {
-      final users = await DatabaseService.instance.getUsers();
-      final user = users.where((u) => u.id == userId).firstOrNull;
-
+      final svc = HiveService.instance;
+      final user = svc.getUserById(userId);
       if (user == null) return 'User not found';
       if (user.role == UserRole.admin && role != UserRole.admin) {
         return 'Cannot change admin role';
       }
-
-      final updatedUser = AppUser(
+      final updated = AppUser(
         id: user.id,
         name: name.trim(),
         email: email.trim(),
@@ -186,8 +174,7 @@ class AuthProvider extends ChangeNotifier {
         failedAttempts: user.failedAttempts,
         lockUntil: user.lockUntil,
       );
-
-      await DatabaseService.instance.updateUser(updatedUser);
+      await svc.saveUser(updated);
       return null;
     } catch (e) {
       return 'Error updating user: $e';
@@ -196,16 +183,12 @@ class AuthProvider extends ChangeNotifier {
 
   Future<String?> toggleUserStatus(String userId) async {
     if (!isAdmin) return 'Admin access required';
-
     try {
-      final users = await DatabaseService.instance.getUsers();
-      final user = users.where((u) => u.id == userId).firstOrNull;
-
+      final user = HiveService.instance.getUserById(userId);
       if (user == null) return 'User not found';
       if (user.role == UserRole.admin) return 'Cannot deactivate admin user';
-
       user.isActive = !user.isActive;
-      await DatabaseService.instance.updateUser(user);
+      await HiveService.instance.saveUser(user);
       return null;
     } catch (e) {
       return 'Error updating user status: $e';
@@ -214,17 +197,12 @@ class AuthProvider extends ChangeNotifier {
 
   Future<String?> deleteUser(String userId) async {
     if (!isAdmin) return 'Admin access required';
-
     try {
-      final users = await DatabaseService.instance.getUsers();
-      final user = users.where((u) => u.id == userId).firstOrNull;
-
+      final user = HiveService.instance.getUserById(userId);
       if (user == null) return 'User not found';
       if (user.role == UserRole.admin) return 'Cannot delete admin user';
-
-      // Soft delete by deactivating
       user.isActive = false;
-      await DatabaseService.instance.updateUser(user);
+      await HiveService.instance.saveUser(user);
       return null;
     } catch (e) {
       return 'Error deactivating user: $e';

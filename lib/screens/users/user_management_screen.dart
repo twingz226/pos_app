@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_provider.dart';
-import '../../services/database_service.dart';
+import '../../services/hive_service.dart';
 import '../../models/models.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/responsive.dart';
@@ -26,7 +26,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   Future<void> _loadUsers() async {
     setState(() => _isLoading = true);
     try {
-      final users = await DatabaseService.instance.getUsers();
+      final users = HiveService.instance.getUsers();
       setState(() {
         _users = users;
         _isLoading = false;

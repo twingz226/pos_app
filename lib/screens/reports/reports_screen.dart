@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
-import '../../services/database_service.dart';
+import '../../services/hive_service.dart';
 import '../../models/models.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/responsive.dart';
@@ -27,7 +27,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  void _load() {
     setState(() => _isLoading = true);
     DateTime from;
     final now = DateTime.now();
@@ -41,7 +41,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       default:
         from = DateTime(now.year, now.month, now.day);
     }
-    final txns = await DatabaseService.instance.getTransactions(
+    final txns = HiveService.instance.getTransactions(
       from: from,
       to: now.add(const Duration(days: 1)),
     );

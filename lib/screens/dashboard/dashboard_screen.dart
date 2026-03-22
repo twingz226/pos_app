@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../services/auth_provider.dart';
 import '../../services/inventory_provider.dart';
-import '../../services/database_service.dart';
+import '../../services/hive_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/responsive.dart';
 
@@ -32,8 +32,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     await context.read<InventoryProvider>().loadProducts();
-    final stats = await DatabaseService.instance.getTodayStats();
-    final txns = await DatabaseService.instance.getTransactions();
+    final stats = HiveService.instance.getTodayStats();
+    final txns = HiveService.instance.getTransactions();
 
     final now = DateTime.now();
     final points = <RevenuePoint>[];

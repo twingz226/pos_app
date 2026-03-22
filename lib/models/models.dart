@@ -1,21 +1,75 @@
-// ─── Enums ────────────────────────────────────────────────────────────────────
-enum UserRole { admin, manager, cashier }
+import 'package:hive/hive.dart';
 
-enum PaymentMethod { cash, card, gcash, maya }
+part 'models.g.dart';
+
+// ─── Type ID Registry ─────────────────────────────────────────────────────────
+// UserRole        → typeId: 0
+// PaymentMethod   → typeId: 1
+// AppUser         → typeId: 2
+// Product         → typeId: 3
+// TransactionItem → typeId: 4
+// SaleTransaction → typeId: 5
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+@HiveType(typeId: 0)
+enum UserRole {
+  @HiveField(0)
+  admin,
+  @HiveField(1)
+  manager,
+  @HiveField(2)
+  cashier,
+}
+
+@HiveType(typeId: 1)
+enum PaymentMethod {
+  @HiveField(0)
+  cash,
+  @HiveField(1)
+  card,
+  @HiveField(2)
+  gcash,
+  @HiveField(3)
+  maya,
+}
 
 // ─── User ─────────────────────────────────────────────────────────────────────
-class AppUser {
+@HiveType(typeId: 2)
+class AppUser extends HiveObject {
+  @HiveField(0)
   final String id;
+
+  @HiveField(1)
   final String name;
+
+  @HiveField(2)
   final String email;
+
+  @HiveField(3)
   final String username;
+
+  @HiveField(4)
   final String passwordHash;
+
+  @HiveField(5)
   final UserRole role;
+
+  @HiveField(6)
   final String? pin;
+
+  @HiveField(7)
   bool isActive;
+
+  @HiveField(8)
   DateTime lastLogin;
+
+  @HiveField(9)
   int failedAttempts;
+
+  @HiveField(10)
   DateTime? lockUntil;
+
+  @HiveField(11)
   bool biometricEnabled;
 
   AppUser({
@@ -36,52 +90,51 @@ class AppUser {
   bool get isLocked => lockUntil != null && DateTime.now().isBefore(lockUntil!);
   bool get isAdmin => role == UserRole.admin;
   bool get isManager => role == UserRole.admin || role == UserRole.manager;
-
-  Map<String, dynamic> toMap() => {
-        'id': id,
-        'name': name,
-        'email': email,
-        'username': username,
-        'passwordHash': passwordHash,
-        'role': role.index,
-        'pin': pin,
-        'isActive': isActive ? 1 : 0,
-        'lastLogin': lastLogin.toIso8601String(),
-        'failedAttempts': failedAttempts,
-        'lockUntil': lockUntil?.toIso8601String(),
-      };
-
-  factory AppUser.fromMap(Map<String, dynamic> m) => AppUser(
-        id: m['id'],
-        name: m['name'],
-        email: m['email'],
-        username: m['username'],
-        passwordHash: m['passwordHash'],
-        role: UserRole.values[m['role'] as int],
-        pin: m['pin'],
-        isActive: m['isActive'] == 1,
-        lastLogin: DateTime.parse(m['lastLogin']),
-        failedAttempts: m['failedAttempts'] ?? 0,
-        lockUntil:
-            m['lockUntil'] != null ? DateTime.tryParse(m['lockUntil']) : null,
-      );
 }
 
 // ─── Product ──────────────────────────────────────────────────────────────────
-class Product {
+@HiveType(typeId: 3)
+class Product extends HiveObject {
+  @HiveField(0)
   final String id;
+
+  @HiveField(1)
   String name;
+
+  @HiveField(2)
   String sku;
+
+  @HiveField(3)
   String category;
+
+  @HiveField(4)
   double price;
+
+  @HiveField(5)
   double costPrice;
+
+  @HiveField(6)
   int stock;
+
+  @HiveField(7)
   int lowStockThreshold;
+
+  @HiveField(8)
   String? imageUrl;
+
+  @HiveField(9)
   String? barcode;
+
+  @HiveField(10)
   String? description;
+
+  @HiveField(11)
   bool isActive;
+
+  @HiveField(12)
   final DateTime createdAt;
+
+  @HiveField(13)
   DateTime updatedAt;
 
   Product({
@@ -108,49 +161,15 @@ class Product {
   double get stockValue => costPrice * stock;
   double get stockRetailValue => price * stock;
 
-  Map<String, dynamic> toMap() => {
-        'id': id,
-        'name': name,
-        'sku': sku,
-        'category': category,
-        'price': price,
-        'costPrice': costPrice,
-        'stock': stock,
-        'lowStockThreshold': lowStockThreshold,
-        'imageUrl': imageUrl,
-        'barcode': barcode,
-        'description': description,
-        'isActive': isActive ? 1 : 0,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-      };
-
-  factory Product.fromMap(Map<String, dynamic> m) => Product(
-        id: m['id'],
-        name: m['name'],
-        sku: m['sku'],
-        category: m['category'],
-        price: (m['price'] as num).toDouble(),
-        costPrice: (m['costPrice'] as num).toDouble(),
-        stock: m['stock'],
-        lowStockThreshold: m['lowStockThreshold'] ?? 10,
-        imageUrl: m['imageUrl'],
-        barcode: m['barcode'],
-        description: m['description'],
-        isActive: m['isActive'] == 1,
-        createdAt: DateTime.parse(m['createdAt']),
-        updatedAt: DateTime.parse(m['updatedAt']),
-      );
-
-  Product copyWith(
-          {String? name,
-          double? price,
-          double? costPrice,
-          int? stock,
-          String? category,
-          String? description,
-          int? lowStockThreshold}) =>
-      Product(
+  Product copyWith({
+    String? name,
+    double? price,
+    double? costPrice,
+    int? stock,
+    String? category,
+    String? description,
+    int? lowStockThreshold,
+  }) => Product(
         id: id,
         name: name ?? this.name,
         sku: sku,
@@ -169,13 +188,13 @@ class Product {
 }
 
 // ─── Cart ─────────────────────────────────────────────────────────────────────
+// CartItem is NOT persisted to Hive — it's a transient in-memory object.
 class CartItem {
   final Product product;
   int quantity;
   double discountPercent;
 
-  CartItem(
-      {required this.product, this.quantity = 1, this.discountPercent = 0});
+  CartItem({required this.product, this.quantity = 1, this.discountPercent = 0});
 
   double get subtotal => product.price * quantity;
   double get discount => subtotal * (discountPercent / 100);
@@ -183,14 +202,24 @@ class CartItem {
 }
 
 // ─── Transaction Item ─────────────────────────────────────────────────────────
+@HiveType(typeId: 4)
 class TransactionItem {
+  @HiveField(0)
   final String productId;
+
+  @HiveField(1)
   final String productName;
+
+  @HiveField(2)
   final int quantity;
+
+  @HiveField(3)
   final double unitPrice;
+
+  @HiveField(4)
   final double discount;
 
-  TransactionItem({
+  const TransactionItem({
     required this.productId,
     required this.productName,
     required this.quantity,
@@ -199,37 +228,45 @@ class TransactionItem {
   });
 
   double get total => (unitPrice * quantity) - discount;
-
-  Map<String, dynamic> toMap() => {
-        'productId': productId,
-        'productName': productName,
-        'quantity': quantity,
-        'unitPrice': unitPrice,
-        'discount': discount,
-      };
-
-  factory TransactionItem.fromMap(Map<String, dynamic> m) => TransactionItem(
-        productId: m['productId'],
-        productName: m['productName'],
-        quantity: m['quantity'],
-        unitPrice: (m['unitPrice'] as num).toDouble(),
-        discount: (m['discount'] as num? ?? 0).toDouble(),
-      );
 }
 
 // ─── Sale Transaction ─────────────────────────────────────────────────────────
-class SaleTransaction {
+@HiveType(typeId: 5)
+class SaleTransaction extends HiveObject {
+  @HiveField(0)
   final String id;
+
+  @HiveField(1)
   final List<TransactionItem> items;
+
+  @HiveField(2)
   final double subtotal;
+
+  @HiveField(3)
   final double discount;
+
+  @HiveField(4)
   final double tax;
+
+  @HiveField(5)
   final double total;
+
+  @HiveField(6)
   final double amountPaid;
+
+  @HiveField(7)
   final double change;
+
+  @HiveField(8)
   final PaymentMethod paymentMethod;
+
+  @HiveField(9)
   final String cashierId;
+
+  @HiveField(10)
   final String cashierName;
+
+  @HiveField(11)
   final DateTime createdAt;
 
   SaleTransaction({
